@@ -1,7 +1,4 @@
-use super::{
-  super::app::{App, EpisodeTableContext},
-  common_key_events,
-};
+use super::{super::app::App, common_key_events};
 use crate::app::ActiveBlock;
 use crate::event::Key;
 use crate::network::IoEvent;
@@ -45,9 +42,18 @@ pub fn handler(key: Key, app: &mut App) {
       on_enter(app);
     }
     // Scroll down
-    k if k == app.user_config.keys.next_page => handle_next_event(app),
+    k if k == app.user_config.keys.next_page => {
+      if let Some(episodes) = app.library.show_episodes.get_results(None) {
+        let step = common_key_events::page_step(app.size.height);
+        app.episode_list_index =
+          common_key_events::on_page_down_handler(&episodes.items, app.episode_list_index, step);
+      }
+    }
     // Scroll up
-    k if k == app.user_config.keys.previous_page => handle_prev_event(app),
+    k if k == app.user_config.keys.previous_page => {
+      let step = common_key_events::page_step(app.size.height);
+      app.episode_list_index = common_key_events::on_page_up_handler(app.episode_list_index, step);
+    }
     Key::Char('S') => toggle_sort_by_date(app),
     Key::Char('s') => handle_follow_event(app),
     Key::Char('D') => handle_unfollow_event(app),
@@ -59,7 +65,7 @@ pub fn handler(key: Key, app: &mut App) {
 
 fn jump_to_end(app: &mut App) {
   if let Some(episodes) = app.library.show_episodes.get_results(None) {
-    let last_idx = episodes.items.len() - 1;
+    let last_idx = episodes.items.len().saturating_sub(1);
     app.episode_list_index = last_idx;
   }
 }
@@ -76,27 +82,6 @@ fn on_enter(app: &mut App) {
       Some(episode_uris),
       Some(app.episode_list_index),
     ));
-  }
-}
-
-fn handle_prev_event(app: &mut App) {
-  app.get_episode_table_previous();
-}
-
-fn handle_next_event(app: &mut App) {
-  match app.episode_table_context {
-    EpisodeTableContext::Full => {
-      if let Some(selected_episode) = app.selected_show_full.clone() {
-        let show_id = selected_episode.show.id;
-        app.get_episode_table_next(show_id)
-      }
-    }
-    EpisodeTableContext::Simplified => {
-      if let Some(selected_episode) = app.selected_show_simplified.clone() {
-        let show_id = selected_episode.show.id;
-        app.get_episode_table_next(show_id)
-      }
-    }
   }
 }
 

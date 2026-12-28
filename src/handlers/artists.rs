@@ -72,8 +72,17 @@ pub fn handler(key: Key, app: &mut App) {
         app.get_recommendations_for_seed(artist_id_list, None, None);
       }
     }
-    k if k == app.user_config.keys.next_page => app.get_current_user_saved_artists_next(),
-    k if k == app.user_config.keys.previous_page => app.get_current_user_saved_artists_previous(),
+    k if k == app.user_config.keys.next_page => {
+      if let Some(artists) = app.library.saved_artists.get_results(None) {
+        let step = common_key_events::page_step(app.size.height);
+        app.artists_list_index =
+          common_key_events::on_page_down_handler(&artists.items, app.artists_list_index, step);
+      }
+    }
+    k if k == app.user_config.keys.previous_page => {
+      let step = common_key_events::page_step(app.size.height);
+      app.artists_list_index = common_key_events::on_page_up_handler(app.artists_list_index, step);
+    }
     _ => {}
   }
 }

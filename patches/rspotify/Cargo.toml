@@ -1,0 +1,108 @@
+[package]
+edition = "2018"
+name = "rspotify"
+version = "0.10.0"
+authors = ["Ramsay Leung <ramsayleung@gmail.com>"]
+description = "Spotify API wrapper"
+homepage = "https://github.com/samrayleung/rspotify"
+readme = "README.md"
+keywords = ["spotify", "api"]
+license = "MIT"
+repository = "https://github.com/samrayleung/rspotify"
+
+[dependencies.base64]
+version = "0.10.0"
+
+[dependencies.chrono]
+version = "0.4"
+features = ["serde"]
+
+[dependencies.derive_builder]
+version = "0.7"
+
+[dependencies.dotenv]
+version = "0.13.0"
+
+[dependencies.env_logger]
+version = "0.6.0"
+
+[dependencies.failure]
+version = "0.1"
+
+[dependencies.itertools]
+version = "0.8.0"
+
+[dependencies.lazy_static]
+version = "1.0"
+
+[dependencies.log]
+version = "0.4"
+
+[dependencies.percent-encoding]
+version = "1.0.1"
+
+[dependencies.rand]
+version = "0.6.5"
+
+[dependencies.random]
+version = "0.12.2"
+
+[dependencies.reqwest-default-tls]
+version = "0.10"
+features = ["json", "socks"]
+optional = true
+package = "reqwest"
+
+[dependencies.reqwest-native-tls]
+version = "0.10"
+features = ["json", "socks", "native-tls"]
+optional = true
+default-features = false
+package = "reqwest"
+
+[dependencies.reqwest-native-tls-vendored]
+version = "0.10"
+features = ["json", "socks", "native-tls-vendored"]
+optional = true
+default-features = false
+package = "reqwest"
+
+[dependencies.reqwest-rustls-tls]
+version = "0.10"
+features = ["json", "socks", "rustls-tls"]
+optional = true
+default-features = false
+package = "reqwest"
+
+[dependencies.serde]
+version = "1.0"
+
+[dependencies.serde_derive]
+version = "1.0"
+
+[dependencies.serde_json]
+version = "1.0"
+
+[dependencies.url]
+version = "1.6.0"
+
+[dependencies.webbrowser]
+version = "0.5.0"
+
+[dev-dependencies.futures]
+version = "0.3"
+
+[dev-dependencies.tokio]
+version = "0.2"
+features = ["full"]
+
+[features]
+blocking = ["reqwest-default-tls/blocking"]
+default = ["default-tls"]
+default-tls = ["reqwest-default-tls"]
+native-tls = ["reqwest-native-tls"]
+native-tls-blocking = ["reqwest-native-tls/blocking"]
+native-tls-vendored = ["reqwest-native-tls-vendored"]
+native-tls-vendored-blocking = ["reqwest-native-tls-vendored/blocking"]
+rustls-tls = ["reqwest-rustls-tls"]
+rustls-tls-blocking = ["reqwest-rustls-tls/blocking"]

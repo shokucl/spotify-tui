@@ -84,6 +84,20 @@ pub fn handler(key: Key, app: &mut App) {
         );
       }
     }
+    k if k == app.user_config.keys.next_page => {
+      if let Some(p) = &app.playlists {
+        let step = common_key_events::page_step(app.size.height);
+        let cur = app.selected_playlist_index.unwrap_or(0);
+        app.selected_playlist_index = Some(common_key_events::on_page_down_handler(
+          &p.items, cur, step,
+        ));
+      }
+    }
+    k if k == app.user_config.keys.previous_page => {
+      let step = common_key_events::page_step(app.size.height);
+      let cur = app.selected_playlist_index.unwrap_or(0);
+      app.selected_playlist_index = Some(common_key_events::on_page_up_handler(cur, step));
+    }
     _ => {}
   }
 }

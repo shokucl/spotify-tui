@@ -35,6 +35,9 @@ pub fn handle_app(key: Key, app: &mut App) {
     Key::Esc => {
       handle_escape(app);
     }
+    Key::Backspace => {
+      handle_backspace(app);
+    }
     _ if key == app.user_config.keys.jump_to_album => {
       handle_jump_to_album(app);
     }
@@ -171,6 +174,14 @@ fn handle_block_events(key: Key, app: &mut App) {
   }
 }
 
+fn handle_backspace(app: &mut App) {
+  if app.get_current_route().active_block == ActiveBlock::HelpMenu {
+    app.set_current_route_state(Some(ActiveBlock::Empty), None);
+  } else {
+    app.pop_navigation_stack();
+  }
+}
+
 fn handle_escape(app: &mut App) {
   match app.get_current_route().active_block {
     ActiveBlock::SearchResultBlock => {
@@ -187,8 +198,11 @@ fn handle_escape(app: &mut App) {
     ActiveBlock::Dialog(_) => {
       app.pop_navigation_stack();
     }
-    // These are global views that have no active/inactive distinction so do nothing
-    ActiveBlock::SelectDevice | ActiveBlock::Analysis => {}
+    ActiveBlock::Analysis => {
+      app.pop_navigation_stack();
+    }
+    // SelectDevice is a global view that has no active/inactive distinction so do nothing
+    ActiveBlock::SelectDevice => {}
     _ => {
       app.set_current_route_state(Some(ActiveBlock::Empty), None);
     }
@@ -246,4 +260,92 @@ fn handle_jump_to_artist_album(app: &mut App) {
       }
     }
   };
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn test_backspace_from_search_returns_to_home_lobby() {
+    let mut app = App::default();
+    assert_eq!(app.get_current_route().id, RouteId::Home);
+
+    // Open search input from Home
+    handle_app(app.user_config.keys.search, &mut app);
+    assert_eq!(app.get_current_route().active_block, ActiveBlock::Input);
+
+    // Type a query and submit search
+    app.input = "daft punk".chars().collect();
+    app.input_idx = app.input.len();
+    app.input_cursor_position = app.input.len() as u16;
+    input_handler(Key::Enter, &mut app);
+    assert_eq!(app.get_current_route().id, RouteId::Search);
+    assert_eq!(
+      app.get_current_route().active_block,
+      ActiveBlock::SearchResultBlock
+    );
+
+    // Press Backspace to go back to Home lobby (not stuck in Input)
+    handle_app(Key::Backspace, &mut app);
+    assert_eq!(app.get_current_route().id, RouteId::Home);
+    assert_eq!(app.get_current_route().active_block, ActiveBlock::Empty);
+    assert_eq!(app.get_current_route().hovered_block, ActiveBlock::Library);
+
+    // Pressing Backspace again on Home stays safely on Home
+    handle_app(Key::Backspace, &mut app);
+    assert_eq!(app.get_current_route().id, RouteId::Home);
+  }
+
+  #[test]
+  fn test_backspace_after_repeated_search_returns_to_home() {
+    let mut app = App::default();
+
+    // First search
+    handle_app(app.user_config.keys.search, &mut app);
+    app.input = "song one".chars().collect();
+    input_handler(Key::Enter, &mut app);
+    assert_eq!(app.get_current_route().id, RouteId::Search);
+
+    // Second search while already on Search route
+    handle_app(app.user_config.keys.search, &mut app);
+    assert_eq!(app.get_current_route().active_block, ActiveBlock::Input);
+    app.input = "song two".chars().collect();
+    input_handler(Key::Enter, &mut app);
+    assert_eq!(app.get_current_route().id, RouteId::Search);
+    assert_eq!(
+      app.get_current_route().active_block,
+      ActiveBlock::SearchResultBlock
+    );
+
+    // Backspace goes straight back to Home
+    handle_app(Key::Backspace, &mut app);
+    assert_eq!(app.get_current_route().id, RouteId::Home);
+    assert_eq!(app.get_current_route().active_block, ActiveBlock::Empty);
+  }
+
+  #[test]
+  fn test_backspace_closes_help_menu() {
+    let mut app = App::default();
+
+    handle_app(app.user_config.keys.help, &mut app);
+    assert_eq!(app.get_current_route().active_block, ActiveBlock::HelpMenu);
+
+    handle_app(Key::Backspace, &mut app);
+    assert_eq!(app.get_current_route().id, RouteId::Home);
+    assert_eq!(app.get_current_route().active_block, ActiveBlock::Empty);
+  }
+
+  #[test]
+  fn test_esc_closes_fullscreen_lyrics_analysis_view() {
+    let mut app = App::default();
+    assert_eq!(app.get_current_route().id, RouteId::Home);
+
+    handle_app(app.user_config.keys.audio_analysis, &mut app);
+    assert_eq!(app.get_current_route().id, RouteId::Analysis);
+    assert_eq!(app.get_current_route().active_block, ActiveBlock::Analysis);
+
+    handle_app(Key::Esc, &mut app);
+    assert_eq!(app.get_current_route().id, RouteId::Home);
+  }
 }

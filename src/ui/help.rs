@@ -13,17 +13,17 @@ pub fn get_help_docs(key_bindings: &KeyBindings) -> Vec<Vec<String>> {
       String::from("Pagination"),
     ],
     vec![
-      String::from("Jump to start of playlist"),
+      String::from("Jump to start of playlist / episodes"),
       key_bindings.jump_to_start.to_string(),
       String::from("Pagination"),
     ],
     vec![
-      String::from("Jump to end of playlist"),
+      String::from("Jump to end of playlist / episodes"),
       key_bindings.jump_to_end.to_string(),
       String::from("Pagination"),
     ],
     vec![
-      String::from("Jump to currently playing album"),
+      String::from("Jump to currently playing album / show"),
       key_bindings.jump_to_album.to_string(),
       String::from("General"),
     ],
@@ -53,7 +53,7 @@ pub fn get_help_docs(key_bindings: &KeyBindings) -> Vec<Vec<String>> {
       String::from("General"),
     ],
     vec![
-      String::from("Skip to previous track"),
+      String::from("Skip to previous track (or restart if >= 3s)"),
       key_bindings.previous_track.to_string(),
       String::from("General"),
     ],
@@ -138,7 +138,7 @@ pub fn get_help_docs(key_bindings: &KeyBindings) -> Vec<Vec<String>> {
       String::from("General"),
     ],
     vec![
-      String::from("Go to audio analysis screen"),
+      String::from("Toggle fullscreen lyrics & audio spectrum"),
       key_bindings.audio_analysis.to_string(),
       String::from("General"),
     ],
@@ -148,8 +148,23 @@ pub fn get_help_docs(key_bindings: &KeyBindings) -> Vec<Vec<String>> {
       String::from("General"),
     ],
     vec![
+      String::from("Open help menu"),
+      key_bindings.help.to_string(),
+      String::from("General"),
+    ],
+    vec![
+      String::from("Go back to previous view"),
+      String::from("<Backspace>"),
+      String::from("General"),
+    ],
+    vec![
       String::from("Go back or exit when nowhere left to back to"),
       key_bindings.back.to_string(),
+      String::from("General"),
+    ],
+    vec![
+      String::from("Quit application immediately"),
+      String::from("<Ctrl+c>"),
       String::from("General"),
     ],
     vec![
@@ -158,14 +173,14 @@ pub fn get_help_docs(key_bindings: &KeyBindings) -> Vec<Vec<String>> {
       String::from("General"),
     ],
     vec![
-      String::from("Enter hover mode"),
+      String::from("Enter hover mode / close fullscreen lyrics"),
       String::from("<Esc>"),
       String::from("Selected block"),
     ],
     vec![
-      String::from("Save track in list or table"),
+      String::from("Save/unsave track in list, table or playbar"),
       String::from("s"),
-      String::from("Selected block"),
+      String::from("Selected block / Playbar"),
     ],
     vec![
       String::from("Start playback or enter album/artist/playlist"),
@@ -178,23 +193,98 @@ pub fn get_help_docs(key_bindings: &KeyBindings) -> Vec<Vec<String>> {
       String::from("Selected block"),
     ],
     vec![
+      String::from("Add track to queue"),
+      key_bindings.add_item_to_queue.to_string(),
+      String::from("Hovered over track"),
+    ],
+    vec![
+      String::from("Scroll plain lyrics down / up"),
+      String::from("j/k | <Down>/<Up> | <Ctrl+n>/<Ctrl+p>"),
+      String::from("Home / Fullscreen lyrics"),
+    ],
+    vec![
       String::from("Play all tracks for artist"),
       String::from("e"),
       String::from("Library -> Artists"),
     ],
     vec![
-      String::from("Search with input text"),
+      String::from("Unfollow artist"),
+      String::from("D"),
+      String::from("Artists / Artist / Search"),
+    ],
+    vec![
+      String::from("Delete saved album"),
+      String::from("D"),
+      String::from("Albums / Artist / Search"),
+    ],
+    vec![
+      String::from("Delete/unfollow saved playlist"),
+      String::from("D"),
+      String::from("Playlist / Search result"),
+    ],
+    vec![
+      String::from("Delete/unfollow saved podcast"),
+      String::from("D"),
+      String::from("Podcasts / Show / Search"),
+    ],
+    vec![
+      String::from("Follow artist, playlist, or podcast"),
+      String::from("w"),
+      String::from("Search result / Artist"),
+    ],
+    vec![
+      String::from("Save (like) album to library"),
+      String::from("w"),
+      String::from("Search / Artist / Album"),
+    ],
+    vec![
+      String::from("Save (follow) podcast show"),
+      String::from("s"),
+      String::from("Selected Show"),
+    ],
+    vec![
+      String::from("Play random song in playlist / liked songs"),
+      String::from("S"),
+      String::from("Selected Playlist"),
+    ],
+    vec![
+      String::from("Toggle sort order of podcast episodes"),
+      String::from("S"),
+      String::from("Selected Show"),
+    ],
+    vec![
+      String::from("Search with input text (or open Spotify URL)"),
       String::from("<Enter>"),
       String::from("Search input"),
     ],
     vec![
       String::from("Move cursor one space left"),
-      String::from("<Left Arrow Key>"),
+      String::from("<Left Arrow Key> | <Ctrl+b>"),
       String::from("Search input"),
     ],
     vec![
       String::from("Move cursor one space right"),
-      String::from("<Right Arrow Key>"),
+      String::from("<Right Arrow Key> | <Ctrl+f>"),
+      String::from("Search input"),
+    ],
+    vec![
+      String::from("Jump to start of input"),
+      String::from("<Home> | <Ctrl+a>"),
+      String::from("Search input"),
+    ],
+    vec![
+      String::from("Jump to end of input"),
+      String::from("<End> | <Ctrl+e>"),
+      String::from("Search input"),
+    ],
+    vec![
+      String::from("Delete character before cursor"),
+      String::from("<Backspace> | <Ctrl+h>"),
+      String::from("Search input"),
+    ],
+    vec![
+      String::from("Delete character at cursor"),
+      String::from("<Delete> | <Ctrl+d>"),
       String::from("Search input"),
     ],
     vec![
@@ -218,54 +308,100 @@ pub fn get_help_docs(key_bindings: &KeyBindings) -> Vec<Vec<String>> {
       String::from("Search input"),
     ],
     vec![
-      String::from("Jump to start of input"),
-      String::from("<Ctrl+a>"),
-      String::from("Search input"),
-    ],
-    vec![
-      String::from("Jump to end of input"),
-      String::from("<Ctrl+e>"),
-      String::from("Search input"),
-    ],
-    vec![
       String::from("Escape from the input back to hovered block"),
       String::from("<Esc>"),
       String::from("Search input"),
     ],
     vec![
-      String::from("Delete saved album"),
-      String::from("D"),
-      String::from("Library -> Albums"),
+      String::from("Next page in help menu"),
+      format!("j | <Down> | <Ctrl+n> | {}", key_bindings.next_page),
+      String::from("Help menu"),
     ],
     vec![
-      String::from("Delete saved playlist"),
-      String::from("D"),
-      String::from("Playlist"),
+      String::from("Previous page in help menu"),
+      format!("k | <Up> | <Ctrl+p> | {}", key_bindings.previous_page),
+      String::from("Help menu"),
     ],
     vec![
-      String::from("Follow an artist/playlist"),
-      String::from("w"),
-      String::from("Search result"),
+      String::from("Switch Ok / Cancel option"),
+      String::from("<Left Arrow Key> | <Right Arrow Key>"),
+      String::from("Confirmation dialog"),
     ],
     vec![
-      String::from("Save (like) album to library"),
-      String::from("w"),
-      String::from("Search result"),
+      String::from("Confirm selected option"),
+      String::from("<Enter>"),
+      String::from("Confirmation dialog"),
     ],
     vec![
-      String::from("Play random song in playlist"),
-      String::from("S"),
-      String::from("Selected Playlist"),
-    ],
-    vec![
-      String::from("Toggle sort order of podcast episodes"),
-      String::from("S"),
-      String::from("Selected Show"),
-    ],
-    vec![
-      String::from("Add track to queue"),
-      key_bindings.add_item_to_queue.to_string(),
-      String::from("Hovered over track"),
+      String::from("Cancel dialog"),
+      String::from("<Esc> | q | <Backspace>"),
+      String::from("Confirmation dialog"),
     ],
   ]
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::user_config::UserConfig;
+
+  #[test]
+  fn all_configurable_keybindings_are_documented_in_help() {
+    let keys = UserConfig::new().keys;
+    let docs = get_help_docs(&keys);
+    let events: Vec<&str> = docs.iter().map(|row| row[1].as_str()).collect();
+
+    let expected = [
+      keys.back.to_string(),
+      keys.next_page.to_string(),
+      keys.previous_page.to_string(),
+      keys.jump_to_start.to_string(),
+      keys.jump_to_end.to_string(),
+      keys.jump_to_album.to_string(),
+      keys.jump_to_artist_album.to_string(),
+      keys.jump_to_context.to_string(),
+      keys.manage_devices.to_string(),
+      keys.decrease_volume.to_string(),
+      keys.increase_volume.to_string(),
+      keys.toggle_playback.to_string(),
+      keys.seek_backwards.to_string(),
+      keys.seek_forwards.to_string(),
+      keys.next_track.to_string(),
+      keys.previous_track.to_string(),
+      keys.help.to_string(),
+      keys.shuffle.to_string(),
+      keys.repeat.to_string(),
+      keys.search.to_string(),
+      keys.submit.to_string(),
+      keys.copy_song_url.to_string(),
+      keys.copy_album_url.to_string(),
+      keys.audio_analysis.to_string(),
+      keys.basic_view.to_string(),
+      keys.add_item_to_queue.to_string(),
+    ];
+
+    for key_str in &expected {
+      assert!(
+        events.iter().any(|e| e.contains(key_str.as_str())),
+        "Keybinding `{}` is missing from help docs",
+        key_str
+      );
+    }
+
+    for row in &docs {
+      assert_eq!(row.len(), 3, "Help row must have 3 columns: {:?}", row);
+      assert!(
+        row[0].len() < 50,
+        "Help description exceeds 49 chars ({}): {}",
+        row[0].len(),
+        row[0]
+      );
+      assert!(
+        row[1].len() < 40,
+        "Help event exceeds 39 chars ({}): {}",
+        row[1].len(),
+        row[1]
+      );
+    }
+  }
 }

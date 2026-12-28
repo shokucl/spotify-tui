@@ -2,6 +2,7 @@ use super::common_key_events;
 use crate::{
   app::{ActiveBlock, AlbumTableContext, App, RouteId, SelectedFullAlbum},
   event::Key,
+  network::IoEvent,
 };
 
 pub fn handler(key: Key, app: &mut App) {
@@ -42,17 +43,31 @@ pub fn handler(key: Key, app: &mut App) {
     Key::Enter => {
       if let Some(albums) = app.library.saved_albums.get_results(None) {
         if let Some(selected_album) = albums.items.get(app.album_list_index) {
-          app.selected_album_full = Some(SelectedFullAlbum {
-            album: selected_album.album.clone(),
-            selected_index: 0,
-          });
-          app.album_table_context = AlbumTableContext::Full;
-          app.push_navigation_stack(RouteId::AlbumTracks, ActiveBlock::AlbumTracks);
+          if selected_album.album.tracks.next.is_some() {
+            app.dispatch(IoEvent::GetAlbum(selected_album.album.id.clone()));
+          } else {
+            app.selected_album_full = Some(SelectedFullAlbum {
+              album: selected_album.album.clone(),
+              selected_index: 0,
+            });
+            app.saved_album_tracks_index = 0;
+            app.album_table_context = AlbumTableContext::Full;
+            app.push_navigation_stack(RouteId::AlbumTracks, ActiveBlock::AlbumTracks);
+          }
         };
       }
     }
-    k if k == app.user_config.keys.next_page => app.get_current_user_saved_albums_next(),
-    k if k == app.user_config.keys.previous_page => app.get_current_user_saved_albums_previous(),
+    k if k == app.user_config.keys.next_page => {
+      if let Some(albums) = app.library.saved_albums.get_results(None) {
+        let step = common_key_events::page_step(app.size.height);
+        app.album_list_index =
+          common_key_events::on_page_down_handler(&albums.items, app.album_list_index, step);
+      }
+    }
+    k if k == app.user_config.keys.previous_page => {
+      let step = common_key_events::page_step(app.size.height);
+      app.album_list_index = common_key_events::on_page_up_handler(app.album_list_index, step);
+    }
     Key::Char('D') => app.current_user_saved_album_delete(ActiveBlock::AlbumList),
     _ => {}
   };

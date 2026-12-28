@@ -1,5 +1,7 @@
-use super::user_config::UserConfig;
+use super::user_config::{UserConfig, DEFAULT_PLAYBACK_POLL_INTERVAL_MS};
+use crate::lyrics::LyricsStatus;
 use crate::network::IoEvent;
+use crate::visualizer::AudioVisualizer;
 use anyhow::anyhow;
 use rspotify::{
   model::{
@@ -23,11 +25,17 @@ use std::sync::mpsc::Sender;
 use std::{
   cmp::{max, min},
   collections::HashSet,
-  time::{Instant, SystemTime},
+  time::{Duration, Instant, SystemTime},
 };
 use tui::layout::Rect;
 
 use arboard::Clipboard;
+
+pub const PLAYBACK_POLL_INTERVAL_MS: u64 = DEFAULT_PLAYBACK_POLL_INTERVAL_MS;
+pub const IDLE_PLAYBACK_POLL_INTERVAL_MS: u64 = 10_000;
+pub const AUTH_REFRESH_RETRY_BACKOFF_SECS: u64 = 30;
+pub const DEFAULT_LARGE_SEARCH_LIMIT: u32 = 50;
+pub const DEFAULT_SMALL_SEARCH_LIMIT: u32 = 10;
 
 pub const LIBRARY_OPTIONS: [&str; 6] = [
   "Made For You",
@@ -258,6 +266,7 @@ pub struct Artist {
 
 pub struct App {
   pub instant_since_last_current_playback_poll: Instant,
+  pub next_playback_poll_at: Instant,
   navigation_stack: Vec<Route>,
   pub audio_analysis: Option<AudioAnalysis>,
   pub home_scroll: u16,
@@ -321,9 +330,14 @@ pub struct App {
   pub is_loading: bool,
   io_tx: Option<Sender<IoEvent>>,
   pub is_fetching_current_playback: bool,
+  pub is_refreshing_authentication: bool,
+  pub next_auth_refresh_at: Instant,
   pub spotify_token_expiry: SystemTime,
   pub dialog: Option<String>,
   pub confirm: bool,
+  pub visualizer: AudioVisualizer,
+  pub lyrics: LyricsStatus,
+  pub lyrics_track_id: Option<String>,
 }
 
 impl Default for App {
@@ -359,8 +373,8 @@ impl Default for App {
       saved_album_ids_set: HashSet::new(),
       saved_show_ids_set: HashSet::new(),
       navigation_stack: vec![DEFAULT_ROUTE],
-      large_search_limit: 20,
-      small_search_limit: 4,
+      large_search_limit: DEFAULT_LARGE_SEARCH_LIMIT,
+      small_search_limit: DEFAULT_SMALL_SEARCH_LIMIT,
       api_error: String::new(),
       current_playback_context: None,
       devices: None,
@@ -400,6 +414,7 @@ impl Default for App {
       selected_show_full: None,
       user: None,
       instant_since_last_current_playback_poll: Instant::now(),
+      next_playback_poll_at: Instant::now() + Duration::from_millis(PLAYBACK_POLL_INTERVAL_MS),
       clipboard: Clipboard::new().ok(),
       help_docs_size: 0,
       help_menu_page: 0,
@@ -408,9 +423,14 @@ impl Default for App {
       is_loading: false,
       io_tx: None,
       is_fetching_current_playback: false,
+      is_refreshing_authentication: false,
+      next_auth_refresh_at: Instant::now(),
       spotify_token_expiry: SystemTime::now(),
       dialog: None,
       confirm: false,
+      visualizer: AudioVisualizer::default(),
+      lyrics: LyricsStatus::Idle,
+      lyrics_track_id: None,
     }
   }
 }
@@ -421,10 +441,18 @@ impl App {
     user_config: UserConfig,
     spotify_token_expiry: SystemTime,
   ) -> App {
+    let poll_interval = Duration::from_millis(
+      user_config
+        .behavior
+        .playback_poll_interval_milliseconds
+        .max(1_000),
+    );
     App {
       io_tx: Some(io_tx),
       user_config,
       spotify_token_expiry,
+      next_playback_poll_at: Instant::now() + poll_interval,
+      visualizer: AudioVisualizer::new(),
       ..App::default()
     }
   }
@@ -442,7 +470,41 @@ impl App {
     }
   }
 
-  fn apply_seek(&mut self, seek_ms: u32) {
+  pub fn playback_poll_interval(&self) -> Duration {
+    Duration::from_millis(
+      self
+        .user_config
+        .behavior
+        .playback_poll_interval_milliseconds
+        .max(1_000),
+    )
+  }
+
+  pub fn idle_playback_poll_interval(&self) -> Duration {
+    self
+      .playback_poll_interval()
+      .max(Duration::from_millis(IDLE_PLAYBACK_POLL_INTERVAL_MS))
+  }
+
+  pub fn schedule_next_playback_poll(&mut self, delay: Duration) {
+    self.next_playback_poll_at = Instant::now() + delay;
+  }
+
+  pub fn schedule_next_auth_refresh(&mut self, delay: Duration) {
+    self.next_auth_refresh_at = Instant::now() + delay;
+  }
+
+  pub fn refresh_authentication_if_needed(&mut self) {
+    if !self.is_refreshing_authentication
+      && Instant::now() >= self.next_auth_refresh_at
+      && SystemTime::now() > self.spotify_token_expiry
+    {
+      self.is_refreshing_authentication = true;
+      self.dispatch(IoEvent::RefreshAuthentication);
+    }
+  }
+
+  fn apply_seek(&mut self, seek_ms: u32) -> bool {
     if let Some(CurrentlyPlaybackContext {
       item: Some(item), ..
     }) = &self.current_playback_context
@@ -459,23 +521,23 @@ impl App {
       };
 
       self.dispatch(event);
+      true
+    } else {
+      false
     }
   }
 
   fn poll_current_playback(&mut self) {
-    // Poll every 5 seconds
-    let poll_interval_ms = 5_000;
-
-    let elapsed = self
-      .instant_since_last_current_playback_poll
-      .elapsed()
-      .as_millis();
-
-    if !self.is_fetching_current_playback && elapsed >= poll_interval_ms {
+    if !self.is_fetching_current_playback && Instant::now() >= self.next_playback_poll_at {
       self.is_fetching_current_playback = true;
       // Trigger the seek if the user has set a new position
       match self.seek_ms {
-        Some(seek_ms) => self.apply_seek(seek_ms as u32),
+        Some(seek_ms) => {
+          if !self.apply_seek(seek_ms as u32) {
+            self.seek_ms = None;
+            self.dispatch(IoEvent::GetCurrentPlayback);
+          }
+        }
         None => self.dispatch(IoEvent::GetCurrentPlayback),
       }
     }
@@ -535,6 +597,10 @@ impl App {
       );
 
       self.seek_ms = Some(new_progress as u128);
+      let seek_deadline = Instant::now() + self.playback_poll_interval();
+      if self.next_playback_poll_at > seek_deadline {
+        self.next_playback_poll_at = seek_deadline;
+      }
     }
   }
 
@@ -549,6 +615,10 @@ impl App {
       0u32
     };
     self.seek_ms = Some(new_progress as u128);
+    let seek_deadline = Instant::now() + self.playback_poll_interval();
+    if self.next_playback_poll_at > seek_deadline {
+      self.next_playback_poll_at = seek_deadline;
+    }
   }
 
   pub fn get_recommendations_for_seed(
@@ -645,7 +715,16 @@ impl App {
     if self.navigation_stack.len() == 1 {
       None
     } else {
-      self.navigation_stack.pop()
+      let popped = self.navigation_stack.pop();
+      if let Some(current_route) = self.navigation_stack.last_mut() {
+        if current_route.active_block == ActiveBlock::Input {
+          current_route.active_block = ActiveBlock::Empty;
+          if current_route.hovered_block == ActiveBlock::Input {
+            current_route.hovered_block = ActiveBlock::Library;
+          }
+        }
+      }
+      popped
     }
   }
 
@@ -1138,24 +1217,10 @@ impl App {
   }
 
   pub fn get_audio_analysis(&mut self) {
-    if let Some(CurrentlyPlaybackContext {
-      item: Some(item), ..
-    }) = &self.current_playback_context
-    {
-      match item {
-        PlayingItem::Track(track) => {
-          if self.get_current_route().id != RouteId::Analysis {
-            let uri = track.uri.clone();
-            self.dispatch(IoEvent::GetAudioAnalysis(uri));
-            self.push_navigation_stack(RouteId::Analysis, ActiveBlock::Analysis);
-          }
-        }
-        PlayingItem::Episode(_episode) => {
-          // No audio analysis available for podcast uris, so just default to the empty analysis
-          // view to avoid a 400 error code
-          self.push_navigation_stack(RouteId::Analysis, ActiveBlock::Analysis);
-        }
-      }
+    if self.get_current_route().id != RouteId::Analysis {
+      self.push_navigation_stack(RouteId::Analysis, ActiveBlock::Analysis);
+    } else {
+      self.pop_navigation_stack();
     }
   }
 
@@ -1187,9 +1252,9 @@ impl App {
     if self.help_menu_max_lines < self.help_docs_size {
       self.help_menu_offset = self.help_menu_page * self.help_menu_max_lines;
     }
-    if self.help_menu_offset > self.help_docs_size {
+    if self.help_menu_offset >= self.help_docs_size {
       self.help_menu_offset = old_offset;
-      self.help_menu_page -= 1;
+      self.help_menu_page = self.help_menu_page.saturating_sub(1);
     }
   }
 }

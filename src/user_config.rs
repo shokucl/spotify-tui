@@ -11,6 +11,10 @@ const FILE_NAME: &str = "config.yml";
 const CONFIG_DIR: &str = ".config";
 const APP_CONFIG_DIR: &str = "spotify-tui";
 
+pub const DEFAULT_TICK_RATE_MS: u64 = 100;
+pub const DEFAULT_PLAYBACK_POLL_INTERVAL_MS: u64 = 4_000;
+pub const MIN_PLAYBACK_POLL_INTERVAL_MS: u64 = 1_000;
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct UserTheme {
   pub active: Option<String>,
@@ -210,6 +214,7 @@ pub struct BehaviorConfigString {
   pub seek_milliseconds: Option<u32>,
   pub volume_increment: Option<u8>,
   pub tick_rate_milliseconds: Option<u64>,
+  pub playback_poll_interval_milliseconds: Option<u64>,
   pub enable_text_emphasis: Option<bool>,
   pub show_loading_indicator: Option<bool>,
   pub enforce_wide_search_bar: Option<bool>,
@@ -227,6 +232,7 @@ pub struct BehaviorConfig {
   pub seek_milliseconds: u32,
   pub volume_increment: u8,
   pub tick_rate_milliseconds: u64,
+  pub playback_poll_interval_milliseconds: u64,
   pub enable_text_emphasis: bool,
   pub show_loading_indicator: bool,
   pub enforce_wide_search_bar: bool,
@@ -289,7 +295,8 @@ impl UserConfig {
       behavior: BehaviorConfig {
         seek_milliseconds: 5 * 1000,
         volume_increment: 10,
-        tick_rate_milliseconds: 250,
+        tick_rate_milliseconds: DEFAULT_TICK_RATE_MS,
+        playback_poll_interval_milliseconds: DEFAULT_PLAYBACK_POLL_INTERVAL_MS,
         enable_text_emphasis: true,
         show_loading_indicator: true,
         enforce_wide_search_bar: false,
@@ -414,10 +421,21 @@ impl UserConfig {
     }
 
     if let Some(tick_rate) = behavior_config.tick_rate_milliseconds {
-      if tick_rate >= 1000 {
-        return Err(anyhow!("Tick rate must be below 1000"));
+      if tick_rate == 0 || tick_rate >= 1000 {
+        return Err(anyhow!("Tick rate must be between 1 and 999 ms"));
       } else {
         self.behavior.tick_rate_milliseconds = tick_rate;
+      }
+    }
+
+    if let Some(poll_interval) = behavior_config.playback_poll_interval_milliseconds {
+      if poll_interval < MIN_PLAYBACK_POLL_INTERVAL_MS {
+        return Err(anyhow!(
+          "Playback poll interval must be at least {} ms",
+          MIN_PLAYBACK_POLL_INTERVAL_MS
+        ));
+      } else {
+        self.behavior.playback_poll_interval_milliseconds = poll_interval;
       }
     }
 
@@ -594,5 +612,33 @@ mod tests {
       check_reserved_keys(Key::Enter).is_err(),
       "Enter key should be reserved"
     );
+  }
+
+  #[test]
+  fn test_default_tick_and_poll_intervals_are_decoupled() {
+    use super::{BehaviorConfigString, UserConfig};
+
+    let mut cfg = UserConfig::new();
+    assert!((100..=250).contains(&cfg.behavior.tick_rate_milliseconds));
+    assert_eq!(cfg.behavior.playback_poll_interval_milliseconds, 4_000);
+
+    // Rejects sub-second playback poll intervals
+    assert!(cfg
+      .load_behaviorconfig(BehaviorConfigString {
+        playback_poll_interval_milliseconds: Some(500),
+        ..Default::default()
+      })
+      .is_err());
+
+    // Accepts custom independent values
+    cfg
+      .load_behaviorconfig(BehaviorConfigString {
+        tick_rate_milliseconds: Some(150),
+        playback_poll_interval_milliseconds: Some(5_000),
+        ..Default::default()
+      })
+      .unwrap();
+    assert_eq!(cfg.behavior.tick_rate_milliseconds, 150);
+    assert_eq!(cfg.behavior.playback_poll_interval_milliseconds, 5_000);
   }
 }

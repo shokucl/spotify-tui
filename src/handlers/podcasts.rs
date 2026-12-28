@@ -47,8 +47,17 @@ pub fn handler(key: Key, app: &mut App) {
         };
       }
     }
-    k if k == app.user_config.keys.next_page => app.get_current_user_saved_shows_next(),
-    k if k == app.user_config.keys.previous_page => app.get_current_user_saved_shows_previous(),
+    k if k == app.user_config.keys.next_page => {
+      if let Some(shows) = app.library.saved_shows.get_results(None) {
+        let step = common_key_events::page_step(app.size.height);
+        app.shows_list_index =
+          common_key_events::on_page_down_handler(&shows.items, app.shows_list_index, step);
+      }
+    }
+    k if k == app.user_config.keys.previous_page => {
+      let step = common_key_events::page_step(app.size.height);
+      app.shows_list_index = common_key_events::on_page_up_handler(app.shows_list_index, step);
+    }
     Key::Char('D') => app.user_unfollow_show(ActiveBlock::Podcasts),
     _ => {}
   }

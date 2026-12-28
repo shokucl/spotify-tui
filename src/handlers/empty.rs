@@ -12,6 +12,9 @@ pub fn handler(key: Key, app: &mut App) {
       app.set_current_route_state(Some(current_hovered), None);
     }
     k if common_key_events::down_event(k) => match app.get_current_route().hovered_block {
+      ActiveBlock::Input => {
+        app.set_current_route_state(None, Some(ActiveBlock::Library));
+      }
       ActiveBlock::Library => {
         app.set_current_route_state(None, Some(ActiveBlock::MyPlaylists));
       }
@@ -25,12 +28,27 @@ pub fn handler(key: Key, app: &mut App) {
       | ActiveBlock::MadeForYou
       | ActiveBlock::MyPlaylists
       | ActiveBlock::RecentlyPlayed
+      | ActiveBlock::SearchResultBlock
       | ActiveBlock::TrackTable => {
         app.set_current_route_state(None, Some(ActiveBlock::PlayBar));
       }
       _ => {}
     },
     k if common_key_events::up_event(k) => match app.get_current_route().hovered_block {
+      ActiveBlock::Library
+      | ActiveBlock::ArtistBlock
+      | ActiveBlock::AlbumList
+      | ActiveBlock::AlbumTracks
+      | ActiveBlock::Artists
+      | ActiveBlock::Podcasts
+      | ActiveBlock::EpisodeTable
+      | ActiveBlock::Home
+      | ActiveBlock::MadeForYou
+      | ActiveBlock::RecentlyPlayed
+      | ActiveBlock::SearchResultBlock
+      | ActiveBlock::TrackTable => {
+        app.set_current_route_state(None, Some(ActiveBlock::Input));
+      }
       ActiveBlock::MyPlaylists => {
         app.set_current_route_state(None, Some(ActiveBlock::Library));
       }
@@ -103,6 +121,16 @@ mod tests {
 
     assert_eq!(current_route.active_block, ActiveBlock::Empty);
     assert_eq!(current_route.hovered_block, ActiveBlock::Library);
+
+    handler(Key::Up, &mut app);
+    let current_route = app.get_current_route();
+
+    assert_eq!(current_route.active_block, ActiveBlock::Empty);
+    assert_eq!(current_route.hovered_block, ActiveBlock::Input);
+
+    handler(Key::Enter, &mut app);
+    let current_route = app.get_current_route();
+    assert_eq!(current_route.active_block, ActiveBlock::Input);
   }
 
   #[test]

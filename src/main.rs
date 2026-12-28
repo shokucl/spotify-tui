@@ -4,12 +4,13 @@ mod cli;
 mod config;
 mod event;
 mod handlers;
+mod lyrics;
 mod network;
 mod redirect_uri;
 mod ui;
 mod user_config;
+mod visualizer;
 
-use crate::app::RouteId;
 use crate::event::Key;
 use anyhow::{anyhow, Result};
 use app::{ActiveBlock, App};
@@ -34,19 +35,17 @@ use rspotify::{
   util::{process_token, request_token},
 };
 use std::{
-  cmp::{max, min},
   io::{self, stdout},
   panic::{self, PanicInfo},
   path::PathBuf,
   sync::Arc,
-  time::SystemTime,
 };
 use tokio::sync::Mutex;
 use tui::{
   backend::{Backend, CrosstermBackend},
   Terminal,
 };
-use user_config::{UserConfig, UserConfigPaths};
+use user_config::{UserConfig, UserConfigPaths, MIN_PLAYBACK_POLL_INTERVAL_MS};
 
 const SCOPES: [&str; 14] = [
   "playlist-read-collaborative",
@@ -139,12 +138,18 @@ async fn main() -> Result<()> {
       Arg::with_name("tick-rate")
         .short("t")
         .long("tick-rate")
-        .help("Set the tick rate (milliseconds): the lower the number the higher the FPS.")
+        .help("Set the UI tick rate (milliseconds): controls UI/spectrum FPS only, not Spotify API polling.")
         .long_help(
-          "Specify the tick rate in milliseconds: the lower the number the \
-higher the FPS. It can be nicer to have a lower value when you want to use the audio analysis view \
-of the app. Beware that this comes at a CPU cost!",
+          "Specify the UI tick rate in milliseconds: the lower the number the \
+higher the FPS for keyboard, synced lyrics and audio spectrum. Spotify API polling is configured \
+separately via playback_poll_interval_milliseconds / --poll-interval.",
         )
+        .takes_value(true),
+    )
+    .arg(
+      Arg::with_name("poll-interval")
+        .long("poll-interval")
+        .help("Set the Spotify playback API polling interval in milliseconds (default: 4000, min: 1000).")
         .takes_value(true),
     )
     .arg(
@@ -196,10 +201,24 @@ of the app. Beware that this comes at a CPU cost!",
     .value_of("tick-rate")
     .and_then(|tick_rate| tick_rate.parse().ok())
   {
-    if tick_rate >= 1000 {
-      panic!("Tick rate must be below 1000");
+    if tick_rate == 0 || tick_rate >= 1000 {
+      panic!("Tick rate must be between 1 and 999 ms");
     } else {
       user_config.behavior.tick_rate_milliseconds = tick_rate;
+    }
+  }
+
+  if let Some(poll_interval) = matches
+    .value_of("poll-interval")
+    .and_then(|poll_interval| poll_interval.parse().ok())
+  {
+    if poll_interval < MIN_PLAYBACK_POLL_INTERVAL_MS {
+      panic!(
+        "Poll interval must be at least {} ms",
+        MIN_PLAYBACK_POLL_INTERVAL_MS
+      );
+    } else {
+      user_config.behavior.playback_poll_interval_milliseconds = poll_interval;
     }
   }
 
@@ -297,17 +316,6 @@ async fn start_ui(user_config: UserConfig, app: &Arc<Mutex<App>>) -> Result<()> 
 
         app.size = size;
 
-        // Based on the size of the terminal, adjust the search limit.
-        let potential_limit = max((app.size.height as i32) - 13, 0) as u32;
-        let max_limit = min(potential_limit, 50);
-        let large_search_limit = min((f32::from(size.height) / 1.4) as u32, max_limit);
-        let small_search_limit = min((f32::from(size.height) / 2.85) as u32, max_limit / 2);
-
-        app.dispatch(IoEvent::UpdateSearchLimits(
-          large_search_limit,
-          small_search_limit,
-        ));
-
         // Based on the size of the terminal, adjust how many lines are
         // displayed in the help menu
         if app.size.height > 8 {
@@ -358,10 +366,8 @@ async fn start_ui(user_config: UserConfig, app: &Arc<Mutex<App>>) -> Result<()> 
       cursor_offset,
     ))?;
 
-    // Handle authentication refresh
-    if SystemTime::now() > app.spotify_token_expiry {
-      app.dispatch(IoEvent::RefreshAuthentication);
-    }
+    // Handle authentication refresh (in-flight + backoff guarded so main loop never spams auth)
+    app.refresh_authentication_if_needed();
 
     match events.next()? {
       event::Event::Input(key) => {
@@ -378,14 +384,13 @@ async fn start_ui(user_config: UserConfig, app: &Arc<Mutex<App>>) -> Result<()> 
         } else if key == app.user_config.keys.back {
           if app.get_current_route().active_block != ActiveBlock::Input {
             // Go back through navigation stack when not in search input mode and exit the app if there are no more places to back to
-
-            let pop_result = match app.pop_navigation_stack() {
-              Some(ref x) if x.id == RouteId::Search => app.pop_navigation_stack(),
-              Some(x) => Some(x),
-              None => None,
-            };
-            if pop_result.is_none() {
-              break; // Exit application
+            if app.get_current_route().active_block == ActiveBlock::HelpMenu {
+              app.set_current_route_state(Some(ActiveBlock::Empty), None);
+            } else {
+              let pop_result = app.pop_navigation_stack();
+              if pop_result.is_none() {
+                break; // Exit application
+              }
             }
           }
         } else {
@@ -402,6 +407,7 @@ async fn start_ui(user_config: UserConfig, app: &Arc<Mutex<App>>) -> Result<()> 
     if is_first_render {
       app.dispatch(IoEvent::GetPlaylists);
       app.dispatch(IoEvent::GetUser);
+      app.is_fetching_current_playback = true;
       app.dispatch(IoEvent::GetCurrentPlayback);
       app.help_docs_size = ui::help::get_help_docs(&app.user_config.keys).len() as u32;
 

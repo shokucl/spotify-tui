@@ -1,12 +1,10 @@
 pub mod audio_analysis;
 pub mod help;
 pub mod util;
-use super::{
-  app::{
-    ActiveBlock, AlbumTableContext, App, ArtistBlock, EpisodeTableContext, RecommendationsContext,
-    RouteId, SearchResultBlock, LIBRARY_OPTIONS,
-  },
-  banner::BANNER,
+pub mod visualizer;
+use super::app::{
+  ActiveBlock, AlbumTableContext, App, ArtistBlock, EpisodeTableContext, RecommendationsContext,
+  RouteId, SearchResultBlock, LIBRARY_OPTIONS,
 };
 use help::get_help_docs;
 use rspotify::model::show::ResumePoint;
@@ -97,7 +95,7 @@ where
     .into_iter()
     .map(format_row)
     .collect::<Vec<Vec<String>>>();
-  let help_docs = &help_docs[app.help_menu_offset as usize..];
+  let help_docs = &help_docs[(app.help_menu_offset as usize).min(help_docs.len())..];
 
   let rows = help_docs
     .iter()
@@ -110,7 +108,7 @@ where
         .borders(Borders::ALL)
         .style(help_menu_style)
         .title(Span::styled(
-          "Help (press <Esc> to go back)",
+          "Help (j/k: page | <Esc> to go back)",
           help_menu_style,
         ))
         .border_style(help_menu_style),
@@ -150,7 +148,7 @@ where
     Block::default()
       .borders(Borders::ALL)
       .title(Span::styled(
-        "Search",
+        "Search (/)",
         get_color(highlight_state, app.user_config.theme),
       ))
       .border_style(get_color(highlight_state, app.user_config.theme)),
@@ -577,11 +575,22 @@ where
     })
     .collect::<Vec<TableItem>>();
 
+  let title = if let Some(saved_artists) = app.library.saved_artists.get_results(None) {
+    format_list_title(
+      "Artists",
+      items.len(),
+      saved_artists.total.unwrap_or(0) as usize,
+      saved_artists.next.is_some(),
+    )
+  } else {
+    "Artists".to_string()
+  };
+
   draw_table(
     f,
     app,
     layout_chunk,
-    ("Artists", &header),
+    (&title, &header),
     &items,
     app.artists_list_index,
     highlight_state,
@@ -628,11 +637,18 @@ where
       })
       .collect::<Vec<TableItem>>();
 
+    let title = format_list_title(
+      "Podcasts",
+      items.len(),
+      saved_shows.total as usize,
+      saved_shows.next.is_some(),
+    );
+
     draw_table(
       f,
       app,
       layout_chunk,
-      ("Podcasts", &header),
+      (&title, &header),
       &items,
       app.shows_list_index,
       highlight_state,
@@ -660,7 +676,7 @@ where
       TableHeaderItem {
         id: ColumnId::Title,
         text: "Title",
-        width: get_percentage_width(layout_chunk.width, 2.0 / 5.0) - 5,
+        width: get_percentage_width(layout_chunk.width, 2.0 / 5.0).saturating_sub(5),
       },
       TableHeaderItem {
         text: "Artist",
@@ -888,11 +904,37 @@ where
     })
     .collect::<Vec<TableItem>>();
 
+  let title = match &app.track_table.context {
+    Some(crate::app::TrackTableContext::SavedTracks) => {
+      if let Some(page) = app.library.saved_tracks.get_results(None) {
+        format_list_title("Liked Songs", items.len(), page.total as usize, page.next.is_some())
+      } else {
+        format!("Liked Songs ({})", items.len())
+      }
+    }
+    Some(crate::app::TrackTableContext::MyPlaylists)
+    | Some(crate::app::TrackTableContext::PlaylistSearch) => {
+      if let Some(page) = &app.playlist_tracks {
+        format_list_title("Songs", items.len(), page.total as usize, page.next.is_some())
+      } else {
+        format!("Songs ({})", items.len())
+      }
+    }
+    Some(crate::app::TrackTableContext::MadeForYou) => {
+      if let Some(page) = &app.made_for_you_tracks {
+        format_list_title("Songs", items.len(), page.total as usize, page.next.is_some())
+      } else {
+        format!("Songs ({})", items.len())
+      }
+    }
+    _ => "Songs".to_string(),
+  };
+
   draw_table(
     f,
     app,
     layout_chunk,
-    ("Songs", &header),
+    (&title, &header),
     &items,
     app.track_table.selected_index,
     highlight_state,
@@ -1122,61 +1164,13 @@ fn draw_home<B>(f: &mut Frame<B>, app: &App, layout_chunk: Rect)
 where
   B: Backend,
 {
-  let chunks = Layout::default()
-    .direction(Direction::Vertical)
-    .constraints([Constraint::Length(7), Constraint::Length(93)].as_ref())
-    .margin(2)
-    .split(layout_chunk);
-
   let current_route = app.get_current_route();
   let highlight_state = (
     current_route.active_block == ActiveBlock::Home,
     current_route.hovered_block == ActiveBlock::Home,
   );
-
-  let welcome = Block::default()
-    .title(Span::styled(
-      "Welcome!",
-      get_color(highlight_state, app.user_config.theme),
-    ))
-    .borders(Borders::ALL)
-    .border_style(get_color(highlight_state, app.user_config.theme));
-  f.render_widget(welcome, layout_chunk);
-
-  let changelog = include_str!("../../CHANGELOG.md").to_string();
-
-  // If debug mode show the "Unreleased" header. Otherwise it is a release so there should be no
-  // unreleased features
-  let clean_changelog = if cfg!(debug_assertions) {
-    changelog
-  } else {
-    changelog.replace("\n## [Unreleased]\n", "")
-  };
-
-  // Banner text with correct styling
-  let mut top_text = Text::from(BANNER);
-  top_text.patch_style(Style::default().fg(app.user_config.theme.banner));
-
-  let bottom_text_raw = format!(
-    "{}{}",
-    "\nPlease report any bugs or missing features to https://github.com/Rigellute/spotify-tui\n\n",
-    clean_changelog
-  );
-  let bottom_text = Text::from(bottom_text_raw.as_str());
-
-  // Contains the banner
-  let top_text = Paragraph::new(top_text)
-    .style(Style::default().fg(app.user_config.theme.text))
-    .block(Block::default());
-  f.render_widget(top_text, chunks[0]);
-
-  // CHANGELOG
-  let bottom_text = Paragraph::new(bottom_text)
-    .style(Style::default().fg(app.user_config.theme.text))
-    .block(Block::default())
-    .wrap(Wrap { trim: false })
-    .scroll((app.home_scroll, 0));
-  f.render_widget(bottom_text, chunks[1]);
+  let border_style = get_color(highlight_state, app.user_config.theme);
+  visualizer::draw_lyrics_and_spectrum(f, app, layout_chunk, border_style, false);
 }
 
 fn draw_artist_albums<B>(f: &mut Frame<B>, app: &App, layout_chunk: Rect)
@@ -1403,11 +1397,18 @@ where
       })
       .collect::<Vec<TableItem>>();
 
+    let title = format_list_title(
+      "Saved Albums",
+      items.len(),
+      saved_albums.total as usize,
+      saved_albums.next.is_some(),
+    );
+
     draw_table(
       f,
       app,
       layout_chunk,
-      ("Saved Albums", &header),
+      (&title, &header),
       &items,
       selected_song_index,
       highlight_state,
@@ -1430,7 +1431,7 @@ where
       },
       TableHeaderItem {
         text: "Date",
-        width: get_percentage_width(layout_chunk.width, 0.5 / 5.0) - 2,
+        width: get_percentage_width(layout_chunk.width, 0.5 / 5.0).saturating_sub(2),
         ..Default::default()
       },
       TableHeaderItem {
@@ -1583,7 +1584,7 @@ where
         id: ColumnId::Title,
         text: "Title",
         // We need to subtract the fixed value of the previous column
-        width: get_percentage_width(layout_chunk.width, 2.0 / 5.0) - 2,
+        width: get_percentage_width(layout_chunk.width, 2.0 / 5.0).saturating_sub(2),
       },
       TableHeaderItem {
         text: "Artist",
@@ -1774,16 +1775,16 @@ fn draw_table<B>(
 
   let (title, header) = table_layout;
 
-  // Make sure that the selected item is visible on the page. Need to add some rows of padding
-  // to chunk height for header and header space to get a true table height
-  let padding = 5;
-  let offset = layout_chunk
-    .height
-    .checked_sub(padding)
-    .and_then(|height| selected_index.checked_sub(height as usize))
-    .unwrap_or(0);
+  // Make sure that the selected item is visible on the page.
+  let offset = calculate_table_offset(layout_chunk.height, selected_index);
+  let visible_capacity = (layout_chunk.height as usize).max(1);
 
-  let rows = items.iter().skip(offset).enumerate().map(|(i, item)| {
+  let rows = items
+    .iter()
+    .skip(offset)
+    .take(visible_capacity)
+    .enumerate()
+    .map(|(i, item)| {
     let mut formatted_row = item.format.clone();
     let mut style = Style::default().fg(app.user_config.theme.text); // default styling
 
@@ -1861,4 +1862,92 @@ fn draw_table<B>(
     .style(Style::default().fg(app.user_config.theme.text))
     .widths(&widths);
   f.render_widget(table, layout_chunk);
+}
+
+fn format_list_title(base: &str, loaded: usize, total: usize, has_more: bool) -> String {
+  if has_more && total > loaded {
+    format!("{} ({}/{}...)", base, loaded, total)
+  } else if loaded > 0 {
+    format!("{} ({})", base, loaded)
+  } else {
+    base.to_string()
+  }
+}
+
+fn calculate_table_offset(chunk_height: u16, selected_index: usize) -> usize {
+  // Table chrome: top border (1) + header row (1) + bottom border (1) = 3 rows.
+  let visible_rows = chunk_height.saturating_sub(3) as usize;
+  if visible_rows == 0 {
+    0
+  } else {
+    selected_index.saturating_sub(visible_rows.saturating_sub(1))
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use tui::backend::TestBackend;
+  use tui::Terminal;
+
+  #[test]
+  fn test_calculate_table_offset_for_small_and_large_windows() {
+    // Height 10 -> 7 visible rows (indices 0..=6 fit at offset 0)
+    assert_eq!(calculate_table_offset(10, 0), 0);
+    assert_eq!(calculate_table_offset(10, 6), 0);
+    assert_eq!(calculate_table_offset(10, 7), 1);
+    assert_eq!(calculate_table_offset(10, 49), 43);
+
+    // Very small window: height 4 -> 1 visible row
+    assert_eq!(calculate_table_offset(4, 0), 0);
+    assert_eq!(calculate_table_offset(4, 1), 1);
+    assert_eq!(calculate_table_offset(4, 25), 25);
+
+    // Degenerate tiny height <= 3 does not underflow
+    assert_eq!(calculate_table_offset(3, 10), 0);
+    assert_eq!(calculate_table_offset(0, 10), 0);
+  }
+
+  #[test]
+  fn test_draw_table_scrolls_selected_item_into_view_in_small_window() {
+    let backend = TestBackend::new(40, 8);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let app = App::default();
+    let header = TableHeader {
+      id: TableId::RecentlyPlayed,
+      items: vec![TableHeaderItem {
+        id: ColumnId::Title,
+        text: "Title",
+        width: 30,
+      }],
+    };
+    let items: Vec<TableItem> = (0..50)
+      .map(|i| TableItem {
+        id: format!("id_{}", i),
+        format: vec![format!("Track {:02}", i)],
+      })
+      .collect();
+
+    // Select item #49 in an 8-row tall table (5 visible data rows: 45..=49)
+    terminal
+      .draw(|f| {
+        let area = f.size();
+        draw_table(f, &app, area, ("Recently Played", &header), &items, 49, (true, true));
+      })
+      .unwrap();
+
+    let buf = terminal.backend().buffer();
+    let rendered: String = (0..8)
+      .map(|y| {
+        (0..40)
+          .map(|x| buf.get(x, y).symbol.as_str())
+          .collect::<String>()
+      })
+      .collect::<Vec<_>>()
+      .join("\n");
+
+    assert!(rendered.contains("Track 49"), "Expected Track 49 to be visible:\n{}", rendered);
+    assert!(rendered.contains("Track 45"), "Expected Track 45 to be visible:\n{}", rendered);
+    assert!(!rendered.contains("Track 44"), "Expected Track 44 to be scrolled out:\n{}", rendered);
+  }
 }

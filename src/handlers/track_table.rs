@@ -41,105 +41,18 @@ pub fn handler(key: Key, app: &mut App) {
     }
     // Scroll down
     k if k == app.user_config.keys.next_page => {
-      match &app.track_table.context {
-        Some(context) => match context {
-          TrackTableContext::MyPlaylists => {
-            if let (Some(playlists), Some(selected_playlist_index)) =
-              (&app.playlists, &app.selected_playlist_index)
-            {
-              if let Some(selected_playlist) =
-                playlists.items.get(selected_playlist_index.to_owned())
-              {
-                if let Some(playlist_tracks) = &app.playlist_tracks {
-                  if app.playlist_offset + app.large_search_limit < playlist_tracks.total {
-                    app.playlist_offset += app.large_search_limit;
-                    let playlist_id = selected_playlist.id.to_owned();
-                    app.dispatch(IoEvent::GetPlaylistTracks(playlist_id, app.playlist_offset));
-                  }
-                }
-              }
-            };
-          }
-          TrackTableContext::RecommendedTracks => {}
-          TrackTableContext::SavedTracks => {
-            app.get_current_user_saved_tracks_next();
-          }
-          TrackTableContext::AlbumSearch => {}
-          TrackTableContext::PlaylistSearch => {}
-          TrackTableContext::MadeForYou => {
-            let (playlists, selected_playlist_index) =
-              (&app.library.made_for_you_playlists, &app.made_for_you_index);
-
-            if let Some(selected_playlist) = playlists
-              .get_results(Some(0))
-              .unwrap()
-              .items
-              .get(selected_playlist_index.to_owned())
-            {
-              if let Some(playlist_tracks) = &app.made_for_you_tracks {
-                if app.made_for_you_offset + app.large_search_limit < playlist_tracks.total {
-                  app.made_for_you_offset += app.large_search_limit;
-                  let playlist_id = selected_playlist.id.to_owned();
-                  app.dispatch(IoEvent::GetMadeForYouPlaylistTracks(
-                    playlist_id,
-                    app.made_for_you_offset,
-                  ));
-                }
-              }
-            }
-          }
-        },
-        None => {}
-      };
+      let step = common_key_events::page_step(app.size.height);
+      app.track_table.selected_index = common_key_events::on_page_down_handler(
+        &app.track_table.tracks,
+        app.track_table.selected_index,
+        step,
+      );
     }
     // Scroll up
     k if k == app.user_config.keys.previous_page => {
-      match &app.track_table.context {
-        Some(context) => match context {
-          TrackTableContext::MyPlaylists => {
-            if let (Some(playlists), Some(selected_playlist_index)) =
-              (&app.playlists, &app.selected_playlist_index)
-            {
-              if app.playlist_offset >= app.large_search_limit {
-                app.playlist_offset -= app.large_search_limit;
-              };
-              if let Some(selected_playlist) =
-                playlists.items.get(selected_playlist_index.to_owned())
-              {
-                let playlist_id = selected_playlist.id.to_owned();
-                app.dispatch(IoEvent::GetPlaylistTracks(playlist_id, app.playlist_offset));
-              }
-            };
-          }
-          TrackTableContext::RecommendedTracks => {}
-          TrackTableContext::SavedTracks => {
-            app.get_current_user_saved_tracks_previous();
-          }
-          TrackTableContext::AlbumSearch => {}
-          TrackTableContext::PlaylistSearch => {}
-          TrackTableContext::MadeForYou => {
-            let (playlists, selected_playlist_index) = (
-              &app
-                .library
-                .made_for_you_playlists
-                .get_results(Some(0))
-                .unwrap(),
-              app.made_for_you_index,
-            );
-            if app.made_for_you_offset >= app.large_search_limit {
-              app.made_for_you_offset -= app.large_search_limit;
-            }
-            if let Some(selected_playlist) = playlists.items.get(selected_playlist_index) {
-              let playlist_id = selected_playlist.id.to_owned();
-              app.dispatch(IoEvent::GetMadeForYouPlaylistTracks(
-                playlist_id,
-                app.made_for_you_offset,
-              ));
-            }
-          }
-        },
-        None => {}
-      };
+      let step = common_key_events::page_step(app.size.height);
+      app.track_table.selected_index =
+        common_key_events::on_page_up_handler(app.track_table.selected_index, step);
     }
     Key::Char('s') => handle_save_track_event(app),
     Key::Char('S') => play_random_song(app),
@@ -190,12 +103,14 @@ fn play_random_song(app: &mut App) {
             .iter()
             .map(|item| item.track.uri.to_owned())
             .collect();
-          let rand_idx = thread_rng().gen_range(0..track_uris.len());
-          app.dispatch(IoEvent::StartPlayback(
-            None,
-            Some(track_uris),
-            Some(rand_idx),
-          ))
+          if !track_uris.is_empty() {
+            let rand_idx = thread_rng().gen_range(0..track_uris.len());
+            app.dispatch(IoEvent::StartPlayback(
+              None,
+              Some(track_uris),
+              Some(rand_idx),
+            ));
+          }
         }
       }
       TrackTableContext::AlbumSearch => {}
@@ -276,36 +191,7 @@ fn handle_recommended_tracks(app: &mut App) {
 }
 
 fn jump_to_end(app: &mut App) {
-  match &app.track_table.context {
-    Some(context) => match context {
-      TrackTableContext::MyPlaylists => {
-        if let (Some(playlists), Some(selected_playlist_index)) =
-          (&app.playlists, &app.selected_playlist_index)
-        {
-          if let Some(selected_playlist) = playlists.items.get(selected_playlist_index.to_owned()) {
-            let total_tracks = selected_playlist
-              .tracks
-              .get("total")
-              .and_then(|total| total.as_u64())
-              .expect("playlist.tracks object should have a total field")
-              as u32;
-
-            if app.large_search_limit < total_tracks {
-              app.playlist_offset = total_tracks - (total_tracks % app.large_search_limit);
-              let playlist_id = selected_playlist.id.to_owned();
-              app.dispatch(IoEvent::GetPlaylistTracks(playlist_id, app.playlist_offset));
-            }
-          }
-        }
-      }
-      TrackTableContext::RecommendedTracks => {}
-      TrackTableContext::SavedTracks => {}
-      TrackTableContext::AlbumSearch => {}
-      TrackTableContext::PlaylistSearch => {}
-      TrackTableContext::MadeForYou => {}
-    },
-    None => {}
-  }
+  app.track_table.selected_index = app.track_table.tracks.len().saturating_sub(1);
 }
 
 fn on_enter(app: &mut App) {
@@ -325,11 +211,12 @@ fn on_enter(app: &mut App) {
               .map(|selected_playlist| selected_playlist.uri.to_owned()),
             _ => None,
           };
+          let track_uris: Vec<String> = tracks.iter().map(|t| t.uri.clone()).collect();
 
           app.dispatch(IoEvent::StartPlayback(
             context_uri,
-            None,
-            Some(app.track_table.selected_index + app.playlist_offset as usize),
+            Some(track_uris),
+            Some(app.track_table.selected_index),
           ));
         };
       }
@@ -380,9 +267,11 @@ fn on_enter(app: &mut App) {
             _ => None,
           };
 
+          let track_uris: Vec<String> = tracks.iter().map(|t| t.uri.clone()).collect();
+
           app.dispatch(IoEvent::StartPlayback(
             context_uri,
-            None,
+            Some(track_uris),
             Some(app.track_table.selected_index),
           ));
         };
@@ -401,11 +290,12 @@ fn on_enter(app: &mut App) {
               .uri
               .to_owned(),
           );
+          let track_uris: Vec<String> = tracks.iter().map(|t| t.uri.clone()).collect();
 
           app.dispatch(IoEvent::StartPlayback(
             context_uri,
-            None,
-            Some(app.track_table.selected_index + app.made_for_you_offset as usize),
+            Some(track_uris),
+            Some(app.track_table.selected_index),
           ));
         }
       }
@@ -466,25 +356,5 @@ fn on_queue(app: &mut App) {
 }
 
 fn jump_to_start(app: &mut App) {
-  match &app.track_table.context {
-    Some(context) => match context {
-      TrackTableContext::MyPlaylists => {
-        if let (Some(playlists), Some(selected_playlist_index)) =
-          (&app.playlists, &app.selected_playlist_index)
-        {
-          if let Some(selected_playlist) = playlists.items.get(selected_playlist_index.to_owned()) {
-            app.playlist_offset = 0;
-            let playlist_id = selected_playlist.id.to_owned();
-            app.dispatch(IoEvent::GetPlaylistTracks(playlist_id, app.playlist_offset));
-          }
-        }
-      }
-      TrackTableContext::RecommendedTracks => {}
-      TrackTableContext::SavedTracks => {}
-      TrackTableContext::AlbumSearch => {}
-      TrackTableContext::PlaylistSearch => {}
-      TrackTableContext::MadeForYou => {}
-    },
-    None => {}
-  }
+  app.track_table.selected_index = 0;
 }

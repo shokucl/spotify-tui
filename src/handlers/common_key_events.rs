@@ -67,20 +67,40 @@ pub fn on_high_press_handler() -> usize {
 }
 
 pub fn on_middle_press_handler<T>(selection_data: &[T]) -> usize {
+  if selection_data.is_empty() {
+    return 0;
+  }
   let mut index = selection_data.len() / 2;
   if selection_data.len() % 2 == 0 {
-    index -= 1;
+    index = index.saturating_sub(1);
   }
   index
 }
 
 pub fn on_low_press_handler<T>(selection_data: &[T]) -> usize {
-  selection_data.len() - 1
+  selection_data.len().saturating_sub(1)
+}
+
+pub fn page_step(app_height: u16) -> usize {
+  (app_height.saturating_sub(10) as usize).max(10)
+}
+
+pub fn on_page_down_handler<T>(selection_data: &[T], selection_index: usize, step: usize) -> usize {
+  if selection_data.is_empty() {
+    return 0;
+  }
+  selection_index
+    .saturating_add(step.max(1))
+    .min(selection_data.len() - 1)
+}
+
+pub fn on_page_up_handler(selection_index: usize, step: usize) -> usize {
+  selection_index.saturating_sub(step.max(1))
 }
 
 pub fn handle_right_event(app: &mut App) {
   match app.get_current_route().hovered_block {
-    ActiveBlock::MyPlaylists | ActiveBlock::Library => match app.get_current_route().id {
+    ActiveBlock::Input | ActiveBlock::MyPlaylists | ActiveBlock::Library => match app.get_current_route().id {
       RouteId::AlbumTracks => {
         app.set_current_route_state(
           Some(ActiveBlock::AlbumTracks),
@@ -177,5 +197,16 @@ mod tests {
     let index = 0;
     let next_index = on_up_press_handler(&data, Some(index));
     assert_eq!(next_index, data.len() - 1);
+  }
+
+  #[test]
+  fn test_page_down_and_up_handlers() {
+    let data: Vec<usize> = (0..120).collect();
+    assert_eq!(on_page_down_handler(&data, 0, 20), 20);
+    assert_eq!(on_page_down_handler(&data, 110, 20), 119);
+    assert_eq!(on_page_down_handler::<usize>(&[], 0, 20), 0);
+
+    assert_eq!(on_page_up_handler(50, 20), 30);
+    assert_eq!(on_page_up_handler(10, 20), 0);
   }
 }

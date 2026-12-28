@@ -1,4 +1,36 @@
-# Spotify TUI
+# Spotify TUI — Fork Modernizado (`shokucl/spotify-tui`)
+
+> **Fork mantenido sobre [`Rigellute/spotify-tui` v0.25.0](https://github.com/Rigellute/spotify-tui)** con compatibilidad actual para la Spotify Web API, control anti-429, letras sincronizadas en vivo, visualizador de espectro de audio en tiempo real (Windows WASAPI) y lanzador integrado con `librespot`.
+>
+> 📄 **Detalle técnico completo de cada cambio y mapa de archivos:** [`README_CHANGES.md`](README_CHANGES.md)
+
+### Qué se modificó y agregó en este fork
+
+| Área | Cambios principales |
+|---|---|
+| **Spotify Web API moderna (`patches/rspotify`)** | Parche local de `rspotify` para endpoints unificados de biblioteca (`/v1/me/library`), nuevo esquema de playlists (`tracks`→`items`, `track`→`item`), tolerancia a `null`, límite de búsqueda compatible con Dev Mode (`10`) y fallbacks en `start_playback` ante `403` / pérdida de contexto. |
+| **Control de Rate Limit (`HTTP 429`) y Caché** | Polling desacoplado del refresco de UI (`--tick-rate 100ms` visual vs `--poll-interval 4000ms` API / `10s` en pausa), backoff independiente por endpoint respetando `Retry-After`, caché en memoria de biblioteca/Me gusta y refresco OAuth protegido contra ráfagas. |
+| **Letras sincronizadas (`src/lyrics.rs`)** | Consulta automática a [`lrclib.net`](https://lrclib.net) al cambiar de canción con parser LRC en tiempo real (resalta y centra la línea activa) + respaldo de letras planas desplazables con `j`/`k` o flechas. |
+| **Espectro de audio en tiempo real (`src/visualizer.rs`, `src/ui/visualizer.rs`)** | Captura de audio del sistema vía **WASAPI Loopback** (Windows), FFT radix-2 de 2048 muestras con ventana Hann en **16 bandas logarítmicas** (40 Hz–16 kHz), renderizado Unicode (`▁▂▃▄▅▆▇█`) con vista pantalla completa en `v`. |
+| **Scroll y listas en ventanas pequeñas** | Límites fijos (`50` biblioteca / `10` búsqueda) independientes del alto de la terminal y cálculo seguro de scroll (`calculate_table_offset`) para usar `spt` en ventanas reducidas sin perder ítems ni sufrir *underflow*. |
+| **Navegación, hotkeys y ayuda (`?`)** | `Backspace` global para volver, `Esc` consistente en pantalla completa y diálogos, navegación fluida hacia la barra de búsqueda y menú de ayuda (`src/ui/help.rs`) auditado con cobertura de pruebas unitarias. |
+| **Lanzador Windows + `librespot` (`spotify.ps1`)** | Script PowerShell que levanta `librespot` oculto (320 kbps, normalización de volumen, caché local y flujo OAuth guiado) junto con `spt` y lo cierra limpiamente al salir (`-DeviceName`, `-KeepAlive`, `-Relogin`, `-Restart`). |
+
+#### Inicio rápido de este fork (Windows + `librespot`)
+
+```powershell
+# Compilar y ejecutar pruebas unitarias
+cargo test
+cargo build --release
+
+# Ejecutar librespot + spt en un solo comando
+.\spotify.ps1
+# Opciones: .\spotify.ps1 -DeviceName "TerminalPC" -KeepAlive --poll-interval 5000
+```
+
+---
+
+## Upstream README (`Rigellute/spotify-tui`)
 
 ![Continuous Integration](https://github.com/Rigellute/spotify-tui/workflows/Continuous%20Integration/badge.svg?branch=master&event=push)
 ![](https://img.shields.io/badge/license-MIT-blueviolet.svg)

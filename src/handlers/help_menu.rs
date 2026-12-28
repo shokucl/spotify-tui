@@ -9,10 +9,10 @@ enum Direction {
 
 pub fn handler(key: Key, app: &mut App) {
   match key {
-    k if common_key_events::down_event(k) => {
+    k if common_key_events::down_event(k) || k == app.user_config.keys.next_page => {
       move_page(Direction::Down, app);
     }
-    k if common_key_events::up_event(k) => {
+    k if common_key_events::up_event(k) || k == app.user_config.keys.previous_page => {
       move_page(Direction::Up, app);
     }
     Key::Ctrl('d') => {
